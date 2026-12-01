@@ -1,5 +1,6 @@
-
 import 'package:material_ui/material_ui.dart';
+
+import 'menu_page.dart';
 
 void main() {
   runApp(const MyApp());
@@ -47,26 +48,22 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   int selectedIndex = 0;
 
-  final List<String> pageTitles = [
-    'Home',
-    'Menu',
-    'Order Plans',
-  ];
+  final List<String> pageTitles = ['Home', 'Menu', 'Order Plans'];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(pageTitles[selectedIndex]),
-      ),
+      appBar: AppBar(title: Text(pageTitles[selectedIndex])),
       body: selectedIndex == 0
           ? buildHomePage()
-          : Center(
-        child: Text(
-          '${pageTitles[selectedIndex]} - Coming Soon',
-          style: const TextStyle(fontSize: 20),
-        ),
-      ),
+          : selectedIndex == 1
+          ? const MenuPage()
+          : const Center(
+              child: Text(
+                'Order Plans - Coming Soon',
+                style: TextStyle(fontSize: 20),
+              ),
+            ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: selectedIndex,
         backgroundColor: Colors.white,
@@ -77,10 +74,7 @@ class _HomePageState extends State<HomePage> {
           });
         },
         destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home),
-            label: 'Home',
-          ),
+          NavigationDestination(icon: Icon(Icons.home), label: 'Home'),
           NavigationDestination(
             icon: Icon(Icons.restaurant_menu),
             label: 'Menu',
@@ -131,15 +125,12 @@ class _HomePageState extends State<HomePage> {
             ),
             const Text(
               'Food Planner',
-              style: TextStyle(
-                fontSize: 26,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
             const Text(
               'Plan your meals, manage your budget, '
-                  'and save your daily orders.',
+              'and save your daily orders.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 16),
             ),
