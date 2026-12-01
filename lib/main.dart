@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'menu_page.dart';
+import 'order_plans_page.dart';
 
 void main() {
   runApp(const MyApp());
@@ -58,12 +59,7 @@ class _HomePageState extends State<HomePage> {
           ? buildHomePage()
           : selectedIndex == 1
           ? const MenuPage()
-          : const Center(
-              child: Text(
-                'Order Plans - Coming Soon',
-                style: TextStyle(fontSize: 20),
-              ),
-            ),
+          : const OrderPlansPage(),
       bottomNavigationBar: NavigationBar(
         selectedIndex: selectedIndex,
         backgroundColor: Colors.white,

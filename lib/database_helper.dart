@@ -2,6 +2,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 
 import 'food_item.dart';
+import 'order_plan.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._();
@@ -24,10 +25,15 @@ class DatabaseHelper {
     final databasePath = await getDatabasesPath();
     final path = join(databasePath, 'mcdonalds.db');
 
-    return await openDatabase(path, version: 1, onCreate: createDatabase);
+    return await openDatabase(
+      path,
+      version: 2,
+      onCreate: createDatabase,
+      onUpgrade: upgradeDatabase,
+    );
   }
 
-  // Creates the food table and seeds the initial menu.
+  // Creates the database tables and seeds the menu.
   Future<void> createDatabase(Database db, int version) async {
     await db.execute('''
       CREATE TABLE food_items (
@@ -37,7 +43,32 @@ class DatabaseHelper {
       )
     ''');
 
+    await createOrderPlansTable(db);
     await seedFoodItems(db);
+  }
+
+  // Upgrades existing databases without deleting menu data.
+  Future<void> upgradeDatabase(
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    if (oldVersion < 2) {
+      await createOrderPlansTable(db);
+    }
+  }
+
+  // Creates the table for saved daily order plans.
+  Future<void> createOrderPlansTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS order_plans (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        date TEXT NOT NULL,
+        budget REAL NOT NULL CHECK(budget >= 0),
+        totalCost REAL NOT NULL CHECK(totalCost >= 0),
+        items TEXT NOT NULL
+      )
+    ''');
   }
 
   // Inserts the default McDonald's menu items.
@@ -86,5 +117,37 @@ class DatabaseHelper {
     final results = await db.query('food_items', orderBy: 'name ASC');
 
     return results.map(FoodItem.fromMap).toList();
+  }
+
+  // Saves a new daily order plan.
+  Future<int> insertOrderPlan(OrderPlan plan) async {
+    final db = await database;
+
+    return await db.insert('order_plans', plan.toMap());
+  }
+
+  // Retrieves all saved order plans.
+  Future<List<OrderPlan>> getOrderPlans() async {
+    final db = await database;
+
+    final results = await db.query(
+      'order_plans',
+      orderBy: 'date DESC, id DESC',
+    );
+
+    return results.map(OrderPlan.fromMap).toList();
+  }
+
+  // Retrieves order plans for a specific date.
+  Future<List<OrderPlan>> getOrderPlansByDate(String date) async {
+    final db = await database;
+
+    final results = await db.query(
+      'order_plans',
+      where: 'date = ?',
+      whereArgs: [date],
+    );
+
+    return results.map(OrderPlan.fromMap).toList();
   }
 }
