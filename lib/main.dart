@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'menu_page.dart';
 import 'order_plans_page.dart';
+import 'manage_menu_page.dart';
 
 void main() {
   runApp(const MyApp());
@@ -49,7 +50,12 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   int selectedIndex = 0;
 
-  final List<String> pageTitles = ['Home', 'Menu', 'Order Plans'];
+  final List<String> pageTitles = [
+    'Home',
+    'Menu',
+    'Order Plans',
+    'Manage Menu',
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -59,7 +65,9 @@ class _HomePageState extends State<HomePage> {
           ? buildHomePage()
           : selectedIndex == 1
           ? const MenuPage()
-          : const OrderPlansPage(),
+          : selectedIndex == 2
+          ? const OrderPlansPage()
+          : const ManageMenuPage(),
       bottomNavigationBar: NavigationBar(
         selectedIndex: selectedIndex,
         backgroundColor: Colors.white,
@@ -78,6 +86,10 @@ class _HomePageState extends State<HomePage> {
           NavigationDestination(
             icon: Icon(Icons.calendar_month),
             label: 'Order Plans',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.settings),
+            label: 'Manage Menu',
           ),
         ],
       ),

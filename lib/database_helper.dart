@@ -150,4 +150,49 @@ class DatabaseHelper {
 
     return results.map(OrderPlan.fromMap).toList();
   }
+
+  // Adds a new food item to the database.
+  Future<int> insertFoodItem(FoodItem item) async {
+    final db = await database;
+
+    return await db.insert('food_items', item.toMap());
+  }
+
+  // Updates an existing food item using its ID.
+  Future<int> updateFoodItem(FoodItem item) async {
+    final db = await database;
+
+    return await db.update(
+      'food_items',
+      item.toMap(),
+      where: 'id = ?',
+      whereArgs: [item.id],
+    );
+  }
+
+  // Deletes a specific food item from the database.
+  Future<int> deleteFoodItem(int id) async {
+    final db = await database;
+
+    return await db.delete('food_items', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // Updates an existing order plan using its ID.
+  Future<int> updateOrderPlan(OrderPlan plan) async {
+    final db = await database;
+
+    return await db.update(
+      'order_plans',
+      plan.toMap(),
+      where: 'id = ?',
+      whereArgs: [plan.id],
+    );
+  }
+
+  // Deletes a specific saved order plan.
+  Future<int> deleteOrderPlan(int id) async {
+    final db = await database;
+
+    return await db.delete('order_plans', where: 'id = ?', whereArgs: [id]);
+  }
 }

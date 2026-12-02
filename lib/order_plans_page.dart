@@ -1,3 +1,5 @@
+import 'food_item.dart';
+
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -71,6 +73,349 @@ class _OrderPlansPageState extends State<OrderPlansPage> {
     });
 
     await orderPlans;
+  }
+
+  // Displays feedback to the user.
+  void showMessage(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  // Opens a dialog to update an existing order plan.
+  Future<void> editOrderPlan(OrderPlan plan) async {
+    List<FoodItem> menuItems;
+
+    try {
+      menuItems = await DatabaseHelper.instance.getFoodItems();
+    } catch (error) {
+      if (mounted) {
+        showMessage('Unable to load menu: $error');
+      }
+      return;
+    }
+
+    if (!mounted) return;
+
+    DateTime selectedDate = DateTime.parse(plan.date);
+
+    String budgetInput = plan.budget.toStringAsFixed(2);
+
+    final savedItems = jsonDecode(plan.items) as List<dynamic>;
+
+    final Map<int, Map<String, dynamic>> editableItems = {
+      for (final item in menuItems)
+        item.id!: {
+          'foodId': item.id,
+          'name': item.name,
+          'price': item.price,
+          'quantity': 0,
+        },
+    };
+
+    // Preserves previously saved food names and prices.
+    for (final item in savedItems) {
+      editableItems[item['foodId'] as int] = Map<String, dynamic>.from(
+        item as Map,
+      );
+    }
+
+    String? errorMessage;
+
+    final updatedPlan = await showDialog<OrderPlan>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            int totalCents = 0;
+
+            for (final item in editableItems.values) {
+              final price = (item['price'] as num).toDouble();
+              final quantity = item['quantity'] as int;
+
+              totalCents += (price * 100).round() * quantity;
+            }
+
+            final total = totalCents / 100;
+            final budget = double.tryParse(budgetInput) ?? 0;
+
+            return AlertDialog(
+              title: Text('Update Order #${plan.id}'),
+              content: SizedBox(
+                width: double.maxFinite,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TextFormField(
+                        initialValue: budgetInput,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Daily Budget',
+                          prefixText: '\$ ',
+                          border: OutlineInputBorder(),
+                        ),
+                        onChanged: (value) {
+                          setDialogState(() {
+                            budgetInput = value;
+                            errorMessage = null;
+                          });
+                        },
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.calendar_month),
+                        title: const Text('Order Date'),
+                        subtitle: Text(formatDate(selectedDate)),
+                        trailing: const Icon(Icons.edit_calendar),
+                        onTap: () async {
+                          final picked = await showDatePicker(
+                            context: dialogContext,
+                            initialDate: selectedDate,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime(2100),
+                          );
+
+                          if (picked != null && dialogContext.mounted) {
+                            setDialogState(() {
+                              selectedDate = picked;
+                            });
+                          }
+                        },
+                      ),
+
+                      const Divider(),
+
+                      buildSummaryRow('Total Cost', total, Colors.black),
+
+                      buildSummaryRow(
+                        'Remaining',
+                        budget - total,
+                        total > budget ? Colors.red : Colors.green,
+                      ),
+
+                      const Divider(),
+
+                      const Text(
+                        'Food Items',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+
+                      const SizedBox(height: 8),
+
+                      ...editableItems.values.map((item) {
+                        final quantity = item['quantity'] as int;
+                        final price = (item['price'] as num).toDouble();
+
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(item['name'] as String),
+                          subtitle: Text('\$${price.toStringAsFixed(2)}'),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                onPressed: quantity > 0
+                                    ? () {
+                                        setDialogState(() {
+                                          item['quantity'] = quantity - 1;
+                                          errorMessage = null;
+                                        });
+                                      }
+                                    : null,
+                                icon: const Icon(Icons.remove_circle_outline),
+                              ),
+                              Text('$quantity'),
+                              IconButton(
+                                onPressed: () {
+                                  setDialogState(() {
+                                    if (!budget.isFinite ||
+                                        budget < 0.01 ||
+                                        budget > 1000000) {
+                                      errorMessage = 'Enter a valid budget.';
+                                      return;
+                                    }
+
+                                    if (totalCents + (price * 100).round() >
+                                        (budget * 100).round()) {
+                                      errorMessage = 'Daily budget exceeded!';
+                                      return;
+                                    }
+
+                                    item['quantity'] = quantity + 1;
+                                    errorMessage = null;
+                                  });
+                                },
+                                icon: const Icon(
+                                  Icons.add_circle,
+                                  color: Color(0xFFDA291C),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+              ),
+
+              actions: [
+                if (errorMessage != null)
+                  Text(
+                    errorMessage!,
+                    style: const TextStyle(color: Colors.red),
+                  ),
+
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                  },
+                  child: const Text('Cancel'),
+                ),
+
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFDA291C),
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () {
+                    final enteredBudget = double.tryParse(budgetInput.trim());
+
+                    if (enteredBudget == null ||
+                        !enteredBudget.isFinite ||
+                        enteredBudget < 0.01 ||
+                        enteredBudget > 1000000) {
+                      setDialogState(() {
+                        errorMessage = 'Enter a valid budget.';
+                      });
+                      return;
+                    }
+
+                    final budgetCents = (enteredBudget * 100).round();
+
+                    final selectedItems = editableItems.values
+                        .where((item) => (item['quantity'] as int) > 0)
+                        .toList();
+
+                    if (selectedItems.isEmpty) {
+                      setDialogState(() {
+                        errorMessage = 'Select at least one food item.';
+                      });
+                      return;
+                    }
+
+                    if (totalCents > budgetCents) {
+                      setDialogState(() {
+                        errorMessage = 'Total cost exceeds the budget.';
+                      });
+                      return;
+                    }
+
+                    Navigator.pop(
+                      dialogContext,
+                      OrderPlan(
+                        id: plan.id,
+                        date: formatDate(selectedDate),
+                        budget: budgetCents / 100,
+                        totalCost: total,
+                        items: jsonEncode(selectedItems),
+                      ),
+                    );
+                  },
+                  child: const Text('Update Order'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (updatedPlan == null || !mounted) return;
+
+    try {
+      final affectedRows = await DatabaseHelper.instance.updateOrderPlan(
+        updatedPlan,
+      );
+
+      if (!mounted) return;
+
+      if (affectedRows == 0) {
+        showMessage('Order plan no longer exists.');
+        return;
+      }
+
+      showAllOrders();
+      showMessage('Order plan updated successfully!');
+    } catch (error) {
+      if (mounted) {
+        showMessage('Unable to update order: $error');
+      }
+    }
+  }
+
+  // Confirms and deletes an existing order plan.
+  Future<void> deleteOrderPlan(OrderPlan plan) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Delete Order Plan'),
+          content: Text('Are you sure you want to delete Order #${plan.id}?'),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext, false);
+              },
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFDA291C),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                Navigator.pop(dialogContext, true);
+              },
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final affectedRows = await DatabaseHelper.instance.deleteOrderPlan(
+        plan.id!,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        loadOrderPlans();
+      });
+
+      showMessage(
+        affectedRows > 0
+            ? 'Order plan deleted successfully!'
+            : 'Order plan no longer exists.',
+      );
+    } catch (error) {
+      if (mounted) {
+        showMessage('Unable to delete order: $error');
+      }
+    }
   }
 
   @override
@@ -224,6 +569,33 @@ class _OrderPlansPageState extends State<OrderPlansPage> {
                 buildSummaryRow('Daily Budget', plan.budget, Colors.black),
                 buildSummaryRow('Total Cost', plan.totalCost, Colors.black),
                 buildSummaryRow('Remaining Budget', remaining, Colors.green),
+                const Divider(),
+
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => editOrderPlan(plan),
+                        icon: const Icon(Icons.edit),
+                        label: const Text('Edit'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.blue,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => deleteOrderPlan(plan),
+                        icon: const Icon(Icons.delete),
+                        label: const Text('Delete'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFFDA291C),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
                 const Divider(),
                 const Text(
                   'Selected Food Items',
